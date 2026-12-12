@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bisection-method"
+version = "0.1.0"
+description = "Find extrema of a function on a segment via the bisection method"
+requires-python = ">=3.10"
+readme = "README.md"
+authors = [{ name = "Your Name" }]
+
+[project.scripts]
+bisection = "main:main"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]

@@ -80,11 +80,19 @@ class CLI:
             help="Step for the central difference derivative "
                  "(default for -fn mode: 1e-5)",
         )
+        parser.add_argument(
+            "-o", "--output",
+            type=str,
+            dest="output",
+            default=None,
+            metavar="PATH",
+            help="Path to a .txt file where results will be written. "
+                 "Header is similar to the input tasks file format.",
+        )
         return parser
 
     def __print_help(self) -> None:
         self.__parser.print_help()
-
 
     def __validate_args(self, args: argparse.Namespace) -> None:
         if args.file is not None and args.function is not None:
@@ -137,7 +145,6 @@ class CLI:
             if args.h is not None and args.h <= 0:
                 raise arguments_exception("--h", "--h must be positive.")
 
-
     def __build_function_from_expression(
         self, expr: str
     ) -> Callable[[int | float], float]:
@@ -172,7 +179,6 @@ class CLI:
                 )
 
         return fn
-
 
     def __parse_tasks_from_file(self, path: str) -> list[dict]:
         """
@@ -247,7 +253,6 @@ class CLI:
 
         return tasks
 
-
     def __solve_one(
         self, expr: str, a: float, b: float, eps: float, h: float
     ) -> dict:
@@ -255,7 +260,7 @@ class CLI:
         fn = self.__build_function_from_expression(expr)
         segment = Segment(a, b)
         method = bisection_method(fn)
-        root, value, iterations, kind = method.bisection_extrema(
+        root, value, iterations, kind, warning = method.bisection_extrema(
             segment, eps, h
         )
         return {
@@ -268,8 +273,38 @@ class CLI:
             "value": value,
             "iterations": iterations,
             "kind": kind,
+            "warning": warning,
         }
 
+    def __write_results_to_file(self, path: str, results: list[dict]) -> None:
+        """Write results to a tab-separated .txt file with a header."""
+        header = (
+            "# function\ta\tb\teps\th\troot\tvalue\tkind\titerations\twarning"
+        )
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(header + "\n")
+                for r in results:
+                    warning = r.get("warning") or "-"
+                    line = "\t".join(
+                        [
+                            str(r["expr"]),
+                            str(r["a"]),
+                            str(r["b"]),
+                            str(r["eps"]),
+                            str(r["h"]),
+                            str(r["root"]),
+                            str(r["value"]),
+                            str(r["kind"]),
+                            str(r["iterations"]),
+                            warning,
+                        ]
+                    )
+                    f.write(line + "\n")
+        except OSError as exc:
+            raise arguments_exception(
+                "-o", f"Unable to write results to file {path}: {exc}"
+            )
 
     def run(self, argv: list[str] | None = None) -> int:
         try:
@@ -296,6 +331,7 @@ class CLI:
 
             total = len(tasks)
             failures = 0
+            results: list[dict] = []
 
             for idx, task in enumerate(tasks, start=1):
                 try:
@@ -306,6 +342,7 @@ class CLI:
                         task["eps"],
                         task["h"],
                     )
+                    results.append(result)
                     self.__print_result(idx, total, result)
                 except (arguments_exception, operation_exception) as exc:
                     failures += 1
@@ -313,6 +350,10 @@ class CLI:
                     print(f"Function        : {task['expr']}", file=sys.stderr)
                     print(exc, file=sys.stderr)
                     print(file=sys.stderr)
+
+            if args.output is not None and results:
+                self.__write_results_to_file(args.output, results)
+                print(f"Результаты записаны в файл: {args.output}")
 
             if failures:
                 print(
@@ -332,31 +373,16 @@ class CLI:
         except Exception as exc:  # pragma: no cover
             print(f"Unexpected error: {exc}", file=sys.stderr)
             return 1
-        
-    def __solve_one(self, expr, a, b, eps, h) -> dict:
-        fn = self.__build_function_from_expression(expr)
-        segment = Segment(a, b)
-        method = bisection_method(fn)
-        root, value, iterations, kind, warning = method.bisection_extrema(segment, eps, h)
-        return {
-            "expr": expr, "a": a, "b": b, "eps": eps, "h": h,
-            "root": root, "value": value, "iterations": iterations,
-            "kind": kind, "warning": warning,
-        }
 
     def __print_result(self, index: int, total: int, r: dict) -> None:
         print(f"--- Функция {index}/{total} ---")
         print(f"Функция         : {r['expr']}")
         print(f"Отрезок         : [{r['a']}; {r['b']}]")
         print(f"eps / h         : {r['eps']} / {r['h']}")
-        if r["warning"] is not None:
+        if r.get("warning") is not None:
             print(f"Предупреждение  : {r['warning']}")
         print(f"Точка экстремума: x = {r['root']}")
         print(f"Значение функции: f(x) = {r['value']}")
         print(f"Тип экстремума  : {r['kind']}")
         print(f"Кол-во итераций : {r['iterations']}")
         print()
-
-
-if __name__ == "__main__":
-    sys.exit(CLI().run())
